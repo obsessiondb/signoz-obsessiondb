@@ -1,0 +1,130 @@
+# SigNoz OpenTelemetry Collector Configuration for ObsessionDB
+#
+# Key differences from standard SigNoz:
+# - Writes to distributed_* tables (which are actually SharedMergeTree)
+# - Uses single ClickHouse endpoint (no sharding)
+# - Connection pool settings for high throughput (max_open_conns=50)
+
+receivers:
+  # OTLP receiver for traces, metrics, logs
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+  # Syslog receiver for legacy log sources
+  syslog:
+    tcp:
+      listen_address: "0.0.0.0:5143"
+    udp:
+      listen_address: "0.0.0.0:5143"
+    protocol: rfc5424
+
+  # HTTP JSON log receiver for simple log ingestion
+  httplogreceiver/json:
+    endpoint: 0.0.0.0:8082
+    source: json
+
+  # Prometheus receiver for self-monitoring
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: 'otel-collector'
+          scrape_interval: 15s
+          static_configs:
+            - targets: ['localhost:8888']
+
+processors:
+  batch:
+    timeout: 10s
+    send_batch_size: 20000
+    send_batch_max_size: 25000
+
+  # Memory limiter to prevent OOM
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 3000
+    spike_limit_mib: 500
+
+  # Resource detection
+  resourcedetection:
+    detectors: [env, system]
+    timeout: 5s
+    override: false
+
+  # SpanMetrics processor - generates APM metrics from traces
+  # This creates signoz_latency, signoz_calls_total, signoz_db_latency metrics
+  signozspanmetrics:
+    metrics_exporter: signozclickhousemetrics
+    latency_histogram_buckets: [100us, 1ms, 2ms, 6ms, 10ms, 50ms, 100ms, 250ms, 500ms, 1s, 1400ms, 2s, 5s, 10s, 20s, 40s, 60s]
+    dimensions_cache_size: 10000
+    dimensions:
+      - name: service.namespace
+        default: default
+      - name: deployment.environment
+        default: default
+
+  # Transform log severity from attributes to severity_text field
+  transform/logs:
+    log_statements:
+      - context: log
+        statements:
+          - set(severity_text, attributes["severity"]) where attributes["severity"] != nil
+          - delete_key(attributes, "severity_text")
+
+exporters:
+  # ClickHouse exporter for traces
+  # Add secure=true for ClickHouse Cloud (port 9440 requires TLS)
+  # Add skip_verify=true if CA certificates are not available in container
+  clickhousetraces:
+    datasource: tcp://${env:CLICKHOUSE_HOST}:${env:CLICKHOUSE_PORT}/signoz_traces?username=${env:CLICKHOUSE_USER}&password=${env:CLICKHOUSE_PASSWORD}&secure=${env:CLICKHOUSE_SECURE:-false}&skip_verify=${env:CLICKHOUSE_SKIP_VERIFY:-false}&dial_timeout=30s&read_timeout=180s&max_open_conns=50&max_idle_conns=50&wait_for_async_insert=0
+    low_cardinal_exception_grouping: true
+    timeout: 60s
+
+  # ClickHouse exporter for logs
+  clickhouselogsexporter:
+    dsn: tcp://${env:CLICKHOUSE_HOST}:${env:CLICKHOUSE_PORT}/signoz_logs?username=${env:CLICKHOUSE_USER}&password=${env:CLICKHOUSE_PASSWORD}&secure=${env:CLICKHOUSE_SECURE:-false}&skip_verify=${env:CLICKHOUSE_SKIP_VERIFY:-false}&dial_timeout=30s&read_timeout=180s&max_open_conns=50&max_idle_conns=50&wait_for_async_insert=0
+    timeout: 60s
+
+  # ClickHouse exporter for metrics
+  signozclickhousemetrics:
+    dsn: tcp://${env:CLICKHOUSE_HOST}:${env:CLICKHOUSE_PORT}/signoz_metrics?username=${env:CLICKHOUSE_USER}&password=${env:CLICKHOUSE_PASSWORD}&secure=${env:CLICKHOUSE_SECURE:-false}&skip_verify=${env:CLICKHOUSE_SKIP_VERIFY:-false}&dial_timeout=30s&read_timeout=180s&max_open_conns=50&max_idle_conns=50&wait_for_async_insert=0
+    timeout: 60s
+
+  # Debug exporter for troubleshooting
+  debug:
+    verbosity: basic
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+  pprof:
+    endpoint: 0.0.0.0:1777
+  zpages:
+    endpoint: 0.0.0.0:55679
+
+service:
+  extensions: [health_check, pprof, zpages]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, signozspanmetrics, batch, resourcedetection]
+      exporters: [clickhousetraces]
+
+    metrics:
+      receivers: [otlp, prometheus]
+      processors: [memory_limiter, batch, resourcedetection]
+      exporters: [signozclickhousemetrics]
+
+    logs:
+      receivers: [otlp, syslog, httplogreceiver/json]
+      processors: [memory_limiter, transform/logs, batch, resourcedetection]
+      exporters: [clickhouselogsexporter]
+
+  telemetry:
+    logs:
+      level: info
+    metrics:
+      level: basic

@@ -1,0 +1,49 @@
+services:
+  signoz:
+    image: signoz/signoz:v0.108.0
+    container_name: signoz
+    restart: unless-stopped
+    environment:
+      - SIGNOZ_TELEMETRYSTORE_CLICKHOUSE_DSN=clickhouse://${CLICKHOUSE_USER}:${CLICKHOUSE_PASSWORD}@${CLICKHOUSE_HOST}:${CLICKHOUSE_PORT}?secure=true&skip_verify=true
+      - SIGNOZ_TOKENIZER_JWT_SECRET=${SIGNOZ_JWT_SECRET:-change-me-in-production}
+    volumes:
+      - signoz-data:/var/lib/signoz
+    ports:
+      - "8081:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  schema-migrator:
+    image: ghcr.io/obsessiondb/signoz-schema-migrator:v0.142.0
+    container_name: schema-migrator
+    command: ["sync", "--dsn", "tcp://${CLICKHOUSE_USER}:${CLICKHOUSE_PASSWORD}@${CLICKHOUSE_HOST}:${CLICKHOUSE_PORT}?secure=true&skip_verify=true"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  otel-collector:
+    image: signoz/signoz-otel-collector:v0.142.0
+    container_name: otel-collector
+    restart: unless-stopped
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel/config.yaml:ro
+    command: ["--config", "/etc/otel/config.yaml"]
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    environment:
+      - CLICKHOUSE_HOST=${CLICKHOUSE_HOST}
+      - CLICKHOUSE_PORT=${CLICKHOUSE_PORT}
+      - CLICKHOUSE_USER=${CLICKHOUSE_USER}
+      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD}
+      - CLICKHOUSE_SECURE=true
+      - CLICKHOUSE_SKIP_VERIFY=true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  signoz-data:

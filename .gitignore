@@ -1,0 +1,26 @@
+# Environment (contains credentials)
+.env
+.env-*
+!.env.example
+
+# Editor
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+*.sublime-*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+docker-compose.override.yml
+
+# Logs
+*.log
+logs/
+
+# Local data
+data/
