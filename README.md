@@ -1,6 +1,8 @@
+*🚀 Want to test your workload? Get a free SigNoz instance on ObsessionDB. Reach out hi@obsessiondb.com*
+
 # SigNoz on ObsessionDB
 
-Run [SigNoz](https://signoz.io/) on [ObsessionDB](https://obsessiondb.com) or Clickhouse Cloud.
+Run [SigNoz](https://signoz.io/) on scale with [ObsessionDB](https://obsessiondb.com) or Clickhouse Cloud.
 
 ## Quick Start
 
