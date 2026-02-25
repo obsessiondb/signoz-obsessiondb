@@ -1,4 +1,4 @@
-*🚀 Want to test your workload? Get a free SigNoz instance on ObsessionDB. Reach out hi@obsessiondb.com*
+*🚀 Want to test your workload? Get a free SigNoz instance on ObsessionDB. Reach out marc@obsessiondb.com*
 
 # SigNoz on ObsessionDB
 
