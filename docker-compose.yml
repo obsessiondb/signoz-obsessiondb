@@ -1,6 +1,6 @@
 services:
   signoz:
-    image: signoz/signoz:v0.108.0
+    image: signoz/signoz:v0.113.0
     container_name: signoz
     restart: unless-stopped
     environment:
@@ -19,14 +19,14 @@ services:
       retries: 5
 
   schema-migrator:
-    image: ghcr.io/obsessiondb/signoz-schema-migrator:v0.142.0
+    image: ghcr.io/obsessiondb/signoz-schema-migrator:main
     container_name: schema-migrator
     command: ["sync", "--dsn", "tcp://${CLICKHOUSE_USER}:${CLICKHOUSE_PASSWORD}@${CLICKHOUSE_HOST}:${CLICKHOUSE_PORT}?secure=true&skip_verify=true"]
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
   otel-collector:
-    image: signoz/signoz-otel-collector:v0.142.0
+    image: signoz/signoz-otel-collector:v0.144.1
     container_name: otel-collector
     restart: unless-stopped
     volumes:
